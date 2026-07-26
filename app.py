@@ -165,7 +165,7 @@ with st.sidebar:
         <div class="info-model-row"><span>Jumlah Data</span><span>{INFO_JUMLAH}</span></div>
         <div class="info-model-row"><span>Model</span><span>{INFO_MODEL}</span></div>
         <div class="info-model-row"><span>Accuracy</span><span>{INFO_ACCURACY}</span></div>
-        <div class="info-model-row"><span>Sumber</span><span>{INFO_SUMBER}https://s.id/5QP31</span></div>
+        <div class="info-model-row"><span>Sumber</span><span>{INFO_SUMBER} - https://s.id/5QP31</span></div>
     </div>
     """, unsafe_allow_html=True)
 
