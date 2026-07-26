@@ -70,8 +70,38 @@ st.markdown("""
     .status-pos { color: #00FF87; }
     .status-neg { color: #FF4B4B; }
     .status-neu { color: #4B9BFF; }
+    .info-model-panel {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-top: 8px;
+        margin-bottom: 10px;
+    }
+    .info-model-panel h4 {
+        margin: 0 0 10px 0 !important;
+        font-size: 15px !important;
+    }
+    .info-model-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        padding: 3px 0;
+        border-bottom: 1px dashed rgba(255,255,255,0.12);
+    }
+    .info-model-row:last-child { border-bottom: none; }
+    .info-model-row span:first-child { opacity: 0.75; }
+    .info-model-row span:last-child { font-weight: bold; text-align: right; }
     </style>
 """, unsafe_allow_html=True)
+
+# --- Informasi Model & Dataset (berdasarkan MBG_Sentiment_Analysis.ipynb) ---
+INFO_DATASET  = "Komentar YouTube - Program MBG"
+INFO_JUMLAH   = "5.935 komentar"
+INFO_MODEL    = "Random Forest (TF-IDF)"
+INFO_ACCURACY = "67.54%"
+INFO_SUMBER   = "YouTube (scraping komentar)"
 
 # --- Load Resource (Di-cache agar Load Awal Cepat) ---
 @st.cache_resource
@@ -127,6 +157,18 @@ with st.sidebar:
     st.markdown("### 📋 MENU")
     menu = st.radio("", ["Analisis Sentimen", "Panduan Pengguna"])
     st.write("---")
+
+    st.markdown(f"""
+    <div class="info-model-panel">
+        <h4>ℹ️ Informasi Model</h4>
+        <div class="info-model-row"><span>Dataset</span><span>{INFO_DATASET}</span></div>
+        <div class="info-model-row"><span>Jumlah Data</span><span>{INFO_JUMLAH}</span></div>
+        <div class="info-model-row"><span>Model</span><span>{INFO_MODEL}</span></div>
+        <div class="info-model-row"><span>Accuracy</span><span>{INFO_ACCURACY}</span></div>
+        <div class="info-model-row"><span>Sumber</span><span>{INFO_SUMBER}</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
     st.caption("Aplikasi ini menggunakan Machine Learning untuk memprediksi sentimen ulasan pengguna terhadap Program MBG. Didesain dengan Streamlit 👑 Sumber dataset: https://s.id/5QP31")
 
 # --- MENU 1: ANALISIS SENTIMEN ---
