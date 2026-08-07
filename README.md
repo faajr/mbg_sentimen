@@ -1,8 +1,6 @@
 ## 📊 Dashboard MBG Analyst
 Aplikasi web untuk menganalisis data, memantau indikator, dan memberikan insight mendalam terkait Program Makan Bergizi Gratis (MBG), dibangun dengan framework Streamlit.
 ---
-🔗 Live Demo: mbg-analyst.streamlit.app
----
 ## 📌 Tentang Project
 Project ini dibuat sebagai alat bantu analisis (analyst tool) untuk memantau performa dan dampak program Makan Bergizi Gratis (MBG). Terdapat juga visualisasi data yang intuitif untuk membantu pemangku kepentingan dalam memahami distribusi, kualitas, dan efektivitas program.
 ---
