@@ -1,357 +1,286 @@
-from pathlib import Path
-import pickle
+import html
 import re
 import string
-import warnings
+from pathlib import Path
 
-import matplotlib.pyplot as plt
+import numpy as np
 import streamlit as st
-import sklearn
 from Sastrawi.Stemmer.StemmerFactory import StemmerFactory
 from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFactory
 
+from engine import SentimentEngine
 
-# -------------------------------------------------------------------
-# PAGE CONFIG & DESIGN
-# -------------------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent
+
 st.set_page_config(
-    page_title="MBG Sentiment | Analisis Komentar",
-    page_icon="🍽️",
-    layout="wide",
-    initial_sidebar_state="expanded",
+    page_title="Sentimen komentar MBG",
+    page_icon="🍱",
+    layout="centered",
+    initial_sidebar_state="collapsed",
 )
 
+# ---------------------------------------------------------------------------
+# Tampilan
+# ---------------------------------------------------------------------------
 st.markdown(
     """
     <style>
+    @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap');
+
     :root {
-        --ink: #172b3a;
-        --muted: #647789;
-        --line: #e5ebf0;
-        --surface: #ffffff;
-        --canvas: #f4f7f9;
-        --accent: #087e78;
-        --accent-soft: #e6f4f2;
+        --steel: #E3E7E8;
+        --panel: #F4F5F3;
+        --edge: #BFC6C9;
+        --ink: #1C2528;
+        --muted: #55636A;
+        --pos: #3F7A3B;   --pos-tint: #DCE8D6;
+        --neu: #7A6A3E;   --neu-tint: #E9E2CD;
+        --neg: #B3402E;   --neg-tint: #EDD3CC;
+        --focus: #2E6B5B;
     }
-    .stApp { background: var(--canvas); color: var(--ink); }
-    [data-testid="stHeader"] { background: rgba(244,247,249,.92); }
-    [data-testid="stSidebar"] {
-        background: #ffffff;
-        border-right: 1px solid var(--line);
+    .stApp, .stApp p, .stApp li, .stApp label, .stApp textarea, .stApp button,
+    .stApp h1, .stApp h2, .stApp h3, .stApp dl, .stApp summary p, [data-baseweb="tab"],
+    .verdict, .verdict-sub, .tray, .cell, .source, .tray-note, .example-hint {
+        font-family: 'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
     }
-    [data-testid="stSidebar"] * { color: var(--ink); }
-    .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1180px; }
-    h1, h2, h3 { color: var(--ink); letter-spacing: -0.035em; }
-    p, label, li { color: #405568; }
-    .eyebrow {
-        color: var(--accent); font-size: .76rem; font-weight: 750;
-        letter-spacing: .12em; text-transform: uppercase; margin-bottom: .45rem;
+    .stApp { background: var(--steel); color: var(--ink); }
+    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stSidebar"], [data-testid="collapsedControl"] { display: none; }
+    footer, #MainMenu { visibility: hidden; }
+    .block-container { max-width: 760px; padding-top: 3rem; padding-bottom: 4rem; }
+
+    h1.page-title {
+        font-size: clamp(2.1rem, 5.2vw, 3.2rem); line-height: 1.04;
+        font-weight: 800; letter-spacing: -0.035em; margin: 0 0 .9rem; padding: 0;
     }
-    .hero-title { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.08;
-        font-weight: 780; color: var(--ink); margin: 0; }
-    .hero-copy { color: var(--muted); font-size: 1.02rem; max-width: 720px;
-        margin-top: .7rem; }
-    .section-label { color: var(--muted); font-size: .78rem; font-weight: 700;
-        letter-spacing: .09em; text-transform: uppercase; }
-    div[data-testid="stMetric"] {
-        background: white; border: 1px solid var(--line); border-radius: 14px;
-        padding: 16px 18px; box-shadow: 0 2px 8px rgba(20,40,60,.025);
-    }
-    div[data-testid="stMetricLabel"] { color: var(--muted); }
-    div[data-testid="stMetricValue"] { color: var(--ink); font-weight: 750; }
-    .result-card {
-        background: white; border: 1px solid var(--line); border-radius: 16px;
-        padding: 22px 24px; margin: 12px 0;
-    }
-    .result-kicker { color: var(--muted); font-size: .78rem; font-weight: 700;
-        text-transform: uppercase; letter-spacing: .08em; }
-    .result-word { font-size: 2rem; font-weight: 800; letter-spacing: -.04em;
-        margin-top: 5px; }
-    .positive { color: #087e55; }
-    .negative { color: #bd3c45; }
-    .neutral { color: #536b83; }
-    .small-note { color: var(--muted); font-size: .86rem; }
-    .sidebar-heading { font-size: .78rem; text-transform: uppercase;
-        letter-spacing: .1em; color: var(--muted); font-weight: 750; }
+    p.lede { font-size: 1.1rem; line-height: 1.55; color: var(--muted); max-width: 34rem; margin: 0 0 1.6rem; }
+    h3 { font-weight: 700; letter-spacing: -0.015em; }
+
+    /* tabs */
+    [data-baseweb="tab-list"] { gap: 1.4rem; border-bottom: 1px solid var(--edge); }
+    [data-baseweb="tab"] { padding-left: 0; padding-right: 0; font-weight: 500; color: var(--muted); }
+    [data-baseweb="tab"][aria-selected="true"] { color: var(--ink); font-weight: 700; }
+    [data-baseweb="tab-highlight"] { background: var(--ink) !important; height: 3px; }
+
+    /* input */
     .stTextArea textarea {
-        background: #fff !important; color: var(--ink) !important;
-        border: 1px solid #d7e0e7 !important; border-radius: 12px !important;
-        line-height: 1.6; padding: 14px !important;
+        background: var(--panel) !important; color: var(--ink) !important;
+        border: 1.5px solid var(--edge) !important; border-radius: 10px !important;
+        font-size: 1.05rem; line-height: 1.6; padding: 14px 16px !important;
     }
-    .stTextArea textarea:focus {
-        border-color: var(--accent) !important;
-        box-shadow: 0 0 0 2px rgba(8,126,120,.12) !important;
+    .stTextArea textarea:focus { border-color: var(--focus) !important; box-shadow: 0 0 0 3px rgba(46,107,91,.22) !important; }
+    .stTextArea label { display: none; }
+
+    /* tombol */
+    .stButton > button {
+        border-radius: 8px; border: 1.5px solid var(--ink); min-height: 44px;
+        background: transparent; color: var(--ink); font-weight: 500; padding: 0 1rem;
     }
-    .stButton > button, .stFormSubmitButton > button {
-        background: var(--accent) !important; color: white !important;
-        border: 1px solid var(--accent) !important; border-radius: 10px !important;
-        font-weight: 700 !important; min-height: 44px; padding: 0 22px;
+    .stButton > button:hover { background: var(--panel); border-color: var(--ink); color: var(--ink); }
+    .stButton > button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .stButton > button[kind="primary"] { background: var(--ink); color: #fff; font-weight: 700; padding: 0 1.6rem; }
+    .stButton > button[kind="primary"]:hover { background: #2C393D; color: #fff; }
+    .example-hint { font-size: .9rem; color: var(--muted); margin: 1.1rem 0 .35rem; }
+
+    /* hasil: nampan */
+    .verdict { font-size: clamp(1.6rem, 4vw, 2.15rem); font-weight: 800; letter-spacing: -0.03em;
+        line-height: 1.12; margin: 2.2rem 0 .35rem; }
+    .verdict-sub { color: var(--muted); font-size: 1rem; line-height: 1.5; margin: 0 0 1.2rem; max-width: 36rem; }
+    .tray {
+        display: flex; gap: 8px; padding: 10px; background: #CBD1D4;
+        border: 2px solid #AEB6BA; border-radius: 22px;
+        box-shadow: inset 0 2px 0 rgba(255,255,255,.55);
     }
-    .stButton > button:hover, .stFormSubmitButton > button:hover {
-        background: #066a65 !important; border-color: #066a65 !important;
+    .cell {
+        flex: 1 1 0; min-width: 4.6rem; min-height: 128px; border-radius: 12px; padding: 12px 14px;
+        display: flex; flex-direction: column; justify-content: space-between;
+        color: var(--ink); transition: flex-grow .5s ease;
     }
-    [data-testid="stAlert"] { border-radius: 10px; }
-    hr { border-color: var(--line); }
-    footer { visibility: hidden; }
+    .cell .name { font-size: .92rem; font-weight: 500; }
+    .cell .pct { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+    .cell.top .name { font-weight: 700; }
+    .cell.top .pct { font-size: 2.1rem; }
+    .cell.neg { background: var(--neg-tint); } .cell.neg.top { background: var(--neg); color: #fff; }
+    .cell.neu { background: var(--neu-tint); } .cell.neu.top { background: var(--neu); color: #fff; }
+    .cell.pos { background: var(--pos-tint); } .cell.pos.top { background: var(--pos); color: #fff; }
+    .tray-note { font-size: .88rem; color: var(--muted); margin: .8rem 0 1.4rem; }
+    .source { border-left: 3px solid var(--edge); padding: .1rem 0 .1rem .9rem; color: var(--muted);
+        font-size: .95rem; margin: 2rem 0 .6rem; overflow-wrap: anywhere; }
+
+    /* tentang */
+    dl.facts { display: grid; grid-template-columns: 9.5rem 1fr; gap: 1rem 1.5rem; margin: 1.4rem 0 0; }
+    dl.facts dt { font-weight: 700; }
+    dl.facts dd { margin: 0; line-height: 1.6; max-width: 34rem; }
+    dl.facts a { color: var(--ink); }
+    @media (max-width: 560px) { dl.facts { grid-template-columns: 1fr; gap: .15rem; } dl.facts dd { margin-bottom: 1rem; } }
+    @media (prefers-reduced-motion: reduce) { .cell { transition: none; } }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-
-# -------------------------------------------------------------------
-# PROJECT INFORMATION
-# -------------------------------------------------------------------
-INFO_DATASET = "Komentar YouTube – Program MBG"
-INFO_JUMLAH = "5.935 komentar"
-INFO_MODEL = "Random Forest + TF-IDF"
-INFO_ACCURACY = "67,54%"
-INFO_SUMBER = "YouTube (scraping komentar)"
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "model.pkl"
-VECTORIZER_PATH = BASE_DIR / "vectorizer.pkl"
+# ---------------------------------------------------------------------------
+# Model & pra-pemrosesan
+# ---------------------------------------------------------------------------
+@st.cache_resource(show_spinner="Memuat model…")
+def load_engine():
+    return SentimentEngine(BASE_DIR)
 
 
-# -------------------------------------------------------------------
-# RESOURCES
-# -------------------------------------------------------------------
-@st.cache_resource
-def get_sastrawi_tools():
-    stemmer = StemmerFactory().create_stemmer()
-    stopword = StopWordRemoverFactory().create_stop_word_remover()
-    return stemmer, stopword
-
-
-@st.cache_resource
-def load_models():
-    """Load model artifacts and return a readable error instead of crashing."""
-    if not MODEL_PATH.is_file() or not VECTORIZER_PATH.is_file():
-        missing = []
-        if not MODEL_PATH.is_file():
-            missing.append("model.pkl")
-        if not VECTORIZER_PATH.is_file():
-            missing.append("vectorizer.pkl")
-        return None, None, f"File model tidak ditemukan: {', '.join(missing)}"
-
-    try:
-        with MODEL_PATH.open("rb") as file:
-            model = pickle.load(file)
-        with VECTORIZER_PATH.open("rb") as file:
-            vectorizer = pickle.load(file)
-        return model, vectorizer, None
-    except Exception as exc:
-        return None, None, (
-            f"{type(exc).__name__}: {exc}"
-        )
+@st.cache_resource(show_spinner=False)
+def get_sastrawi():
+    return StemmerFactory().create_stemmer(), StopWordRemoverFactory().create_stop_word_remover()
 
 
 @st.cache_data(show_spinner=False)
-def clean_and_stem(raw_text):
-    """Keep the preprocessing sequence aligned with the original project."""
-    text = str(raw_text).lower()
+def preprocess(raw: str) -> str:
+    """Urutan sama dengan notebook training."""
+    text = str(raw).lower()
     text = re.sub(r"http\S+|www\S+|https\S+", "", text, flags=re.MULTILINE)
     text = re.sub(r"@\w+", "", text)
     text = re.sub(r"#\w+", "", text)
     text = re.sub(r"\d+", "", text)
     text = text.translate(str.maketrans("", "", string.punctuation))
     text = text.encode("ascii", "ignore").decode("ascii").strip()
-
-    stemmer, stopword = get_sastrawi_tools()
-    text = stopword.remove(text)
-    return stemmer.stem(text)
+    stemmer, stopword = get_sastrawi()
+    return stemmer.stem(stopword.remove(text))
 
 
-def predict_sentiment(raw_text, model, vectorizer):
-    processed = clean_and_stem(raw_text)
+LABELS = {"Negative": ("Negatif", "neg"), "Neutral": ("Netral", "neu"), "Positive": ("Positif", "pos")}
+
+
+def analyze(raw: str) -> dict:
+    engine = load_engine()
+    processed = preprocess(raw)
     if not processed:
-        return None, None, processed
-
-    matrix = vectorizer.transform([processed])
-    prediction = model.predict(matrix)[0]
-    probabilities = model.predict_proba(matrix)[0]
-    return prediction, probabilities, processed
-
-
-# -------------------------------------------------------------------
-# SIDEBAR
-# -------------------------------------------------------------------
-with st.sidebar:
-    st.markdown('<div class="sidebar-heading">MBG SENTIMENT</div>', unsafe_allow_html=True)
-    st.markdown("## Ruang analisis")
-    page = st.radio(
-        "Navigasi",
-        ["Analisis", "Tentang & panduan"],
-        label_visibility="collapsed",
-    )
-    st.divider()
-    st.markdown('<div class="sidebar-heading">INFORMASI DATASET</div>', unsafe_allow_html=True)
-    st.markdown(f"**Dataset**  \n{INFO_DATASET}")
-    st.markdown(f"**Jumlah data**  \n{INFO_JUMLAH}")
-    st.markdown(f"**Algoritma**  \n{INFO_MODEL}")
-    st.markdown(f"**Akurasi evaluasi**  \n{INFO_ACCURACY}")
-    st.markdown(f"**Sumber**  \n{INFO_SUMBER}")
-    st.markdown("[Lihat sumber data](https://s.id/5QP31)")
-    st.divider()
-    st.caption("Prototipe analisis sentimen komentar publik tentang Program Makan Bergizi Gratis.")
+        return {"source": raw, "status": "empty"}
+    probs, known = engine.predict_proba(processed)
+    if known == 0:
+        return {"source": raw, "status": "unknown", "processed": processed}
+    return {
+        "source": raw, "status": "ok", "processed": processed,
+        "classes": engine.classes, "probs": [float(p) for p in probs],
+    }
 
 
-# -------------------------------------------------------------------
-# MAIN: ANALYSIS
-# -------------------------------------------------------------------
-if page == "Analisis":
-    st.markdown('<div class="eyebrow">Natural language processing · Indonesia</div>', unsafe_allow_html=True)
-    st.markdown('<h1 class="hero-title">Analisis Sentimen MBG</h1>', unsafe_allow_html=True)
-    st.markdown(
-        '<p class="hero-copy">Baca kecenderungan opini dalam komentar masyarakat. '
-        'Masukkan satu komentar, lalu sistem akan mengelompokkannya ke sentimen positif, '
-        'negatif, atau netral.</p>',
-        unsafe_allow_html=True,
-    )
-    st.write("")
-
-    model, vectorizer, model_error = load_models()
-    if model_error:
-        st.error("Model belum berhasil dimuat. Fitur prediksi dinonaktifkan agar aplikasi tidak berhenti dengan traceback.")
-        st.markdown("**Detail teknis**")
-        st.code(model_error, language="text")
-        if "tree" in model_error.lower() or "dtype" in model_error.lower() or "pickle" in model_error.lower():
-            st.warning(
-                "Indikasi kuat: file `model.pkl` dibuat dengan versi scikit-learn yang berbeda "
-                "dari versi di environment Streamlit. Samakan versi scikit-learn dengan versi "
-                "saat training, atau latih ulang lalu simpan ulang model dan vectorizer."
-            )
-        st.markdown("**Langkah pengecekan**")
-        st.markdown(
-            "1. Buka notebook training dan cek versi `sklearn` saat model disimpan.\n"
-            "2. Tambahkan versi tersebut ke `requirements.txt`, misalnya `scikit-learn==X.Y.Z`.\n"
-            "3. Pastikan `model.pkl` dan `vectorizer.pkl` berasal dari proses training yang sama.\n"
-            "4. Commit ketiga file yang sesuai ke repository, lalu reboot aplikasi Streamlit."
+def render_tray(classes, probs):
+    top = int(np.argmax(probs))
+    cells = []
+    for i, (cls, p) in enumerate(zip(classes, probs)):
+        name, tone = LABELS.get(cls, (cls, "neu"))
+        cells.append(
+            f'<div class="cell {tone}{" top" if i == top else ""}" style="flex-grow:{max(p, 0.02):.4f}">'
+            f'<span class="name">{name}</span><span class="pct">{p * 100:.0f}%</span></div>'
         )
-        st.caption(f"Versi scikit-learn saat ini: {sklearn.__version__}")
-    else:
-        col_a, col_b, col_c = st.columns(3)
-        with col_a:
-            st.metric("Komentar dalam dataset", INFO_JUMLAH)
-        with col_b:
-            st.metric("Model klasifikasi", "Random Forest")
-        with col_c:
-            st.metric("Akurasi evaluasi", INFO_ACCURACY)
+    summary = ", ".join(f"{LABELS.get(c, (c,))[0]} {p * 100:.0f}%" for c, p in zip(classes, probs))
+    return f'<div class="tray" role="img" aria-label="Probabilitas: {summary}">{"".join(cells)}</div>'
 
-        st.write("")
-        st.markdown("### Uji satu komentar")
-        st.caption("Hasil merupakan prediksi model, bukan penilaian kebenaran isi komentar.")
-        with st.form("sentiment_form", clear_on_submit=False):
-            user_input = st.text_area(
-                "Teks komentar",
-                placeholder="Contoh: Program makan bergizi ini sangat membantu anak-anak di sekolah.",
-                height=145,
-                label_visibility="collapsed",
+
+def verdict(classes, probs):
+    order = np.argsort(probs)[::-1]
+    t, s = int(order[0]), int(order[1])
+    top_name = LABELS.get(classes[t], (classes[t],))[0]
+    second_name = LABELS.get(classes[s], (classes[s],))[0]
+    gap = (probs[t] - probs[s]) * 100
+    if probs[t] < 0.45 or gap < 10:
+        return (
+            "Belum jelas condongnya",
+            f"Ketiga sentimen berdekatan. {top_name} tertinggi ({probs[t] * 100:.0f}%), "
+            f"hanya {gap:.0f} poin di atas {second_name.lower()}.",
+        )
+    return (
+        f"Cenderung {top_name.lower()}",
+        f"Model memberi {probs[t] * 100:.0f}% untuk {top_name.lower()}, "
+        f"{gap:.0f} poin di atas {second_name.lower()}.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Halaman
+# ---------------------------------------------------------------------------
+st.markdown('<h1 class="page-title">Sentimen komentar tentang MBG</h1>', unsafe_allow_html=True)
+st.markdown(
+    '<p class="lede">Tempel satu komentar YouTube berbahasa Indonesia. '
+    "Model menaksir apakah nadanya negatif, netral, atau positif.</p>",
+    unsafe_allow_html=True,
+)
+
+tab_test, tab_about = st.tabs(["Uji komentar", "Tentang model"])
+
+EXAMPLES = {
+    "Gizi anak": "Anak saya jadi semangat berangkat sekolah karena ada makan siang gratis, semoga menunya terus membaik.",
+    "Keracunan": "Katanya bergizi tapi lauknya sering basi dan banyak murid keracunan. Anggarannya sebenarnya ke mana?",
+    "Hasilnya": "Programnya baru berjalan beberapa bulan, jadi belum bisa dinilai hasilnya.",
+}
+
+
+def use_example(text: str):
+    st.session_state["komentar"] = text
+    st.session_state["run"] = True
+
+
+with tab_test:
+    st.text_area(
+        "Komentar",
+        key="komentar",
+        height=150,
+        placeholder="Tulis atau tempel komentar di sini",
+    )
+    analyze_clicked = st.button("Analisis komentar", type="primary")
+
+    st.markdown('<p class="example-hint">Atau coba contoh:</p>', unsafe_allow_html=True)
+    cols = st.columns(len(EXAMPLES))
+    for col, (label, text) in zip(cols, EXAMPLES.items()):
+        col.button(label, key=f"ex_{label}", on_click=use_example, args=(text,), use_container_width=True)
+
+    if analyze_clicked or st.session_state.pop("run", False):
+        raw = st.session_state.get("komentar", "")
+        st.session_state["result"] = analyze(raw) if raw.strip() else {"status": "blank"}
+
+    result = st.session_state.get("result")
+    if result:
+        status = result["status"]
+        if status == "blank":
+            st.warning("Komentar masih kosong. Tulis atau pilih contoh dulu.")
+        elif status == "empty":
+            st.warning("Tidak ada kata yang tersisa setelah pembersihan teks (misalnya hanya tautan atau angka). Coba komentar yang berisi kalimat.")
+        elif status == "unknown":
+            st.warning("Tidak satu pun kata di komentar ini dikenal model, jadi hasilnya tidak bisa dipercaya. Coba komentar yang lebih panjang atau memakai kosakata umum.")
+        else:
+            title, sub = verdict(result["classes"], result["probs"])
+            snippet = result["source"].strip()
+            if len(snippet) > 160:
+                snippet = snippet[:157].rstrip() + "…"
+            st.markdown(f'<div class="source">{html.escape(snippet)}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="verdict">{title}</div><p class="verdict-sub">{sub}</p>', unsafe_allow_html=True)
+            st.markdown(render_tray(result["classes"], result["probs"]), unsafe_allow_html=True)
+            st.markdown(
+                '<p class="tray-note">Lebar tiap kotak mengikuti probabilitasnya. '
+                "Ini taksiran model, bukan penilaian atas isi komentar.</p>",
+                unsafe_allow_html=True,
             )
-            submitted = st.form_submit_button("Analisis sentimen", use_container_width=True)
+            with st.expander("Teks yang dibaca model"):
+                st.write(result["processed"])
 
-        if submitted:
-            if not user_input.strip():
-                st.warning("Masukkan komentar terlebih dahulu.")
-            else:
-                try:
-                    with st.spinner("Membersihkan teks dan menjalankan model..."):
-                        prediction, probabilities, processed = predict_sentiment(
-                            user_input, model, vectorizer
-                        )
-
-                    if prediction is None:
-                        st.warning("Teks tidak memiliki kata yang tersisa setelah proses pembersihan.")
-                    else:
-                        label = str(prediction).strip().lower()
-                        if label in ("positive", "positif"):
-                            display_label, tone = "Positif", "positive"
-                        elif label in ("negative", "negatif"):
-                            display_label, tone = "Negatif", "negative"
-                        else:
-                            display_label, tone = "Netral", "neutral"
-
-                        confidence = float(max(probabilities)) * 100
-                        left, right = st.columns([1, 1.35], gap="large")
-                        with left:
-                            st.markdown(
-                                f'<div class="result-card"><div class="result-kicker">Prediksi model</div>'
-                                f'<div class="result-word {tone}">{display_label}</div>'
-                                f'<p class="small-note">Skor probabilitas kelas terpilih</p>'
-                                f'<h2 style="margin:0;color:#172b3a">{confidence:.1f}%</h2></div>',
-                                unsafe_allow_html=True,
-                            )
-                        with right:
-                            st.markdown("#### Distribusi probabilitas")
-                            classes = list(model.classes_)
-                            values = [float(value) * 100 for value in probabilities]
-                            color_map = {
-                                "positive": "#16865f", "positif": "#16865f",
-                                "negative": "#c64d55", "negatif": "#c64d55",
-                                "neutral": "#6c8298", "netral": "#6c8298",
-                            }
-                            colors = [color_map.get(str(c).lower(), "#087e78") for c in classes]
-                            fig, ax = plt.subplots(figsize=(6.2, 2.8))
-                            fig.patch.set_facecolor("#ffffff")
-                            ax.set_facecolor("#ffffff")
-                            bars = ax.barh([str(c).capitalize() for c in classes], values, color=colors, height=0.48)
-                            ax.set_xlim(0, 108)
-                            ax.set_xlabel("Probabilitas (%)", color="#647789")
-                            ax.tick_params(axis="both", colors="#405568", labelsize=9, length=0)
-                            ax.spines[["top", "right", "left"]].set_visible(False)
-                            ax.spines["bottom"].set_color("#e5ebf0")
-                            ax.grid(axis="x", color="#e9eef2", linewidth=0.8)
-                            ax.set_axisbelow(True)
-                            for bar, value in zip(bars, values):
-                                ax.text(value + 1.2, bar.get_y() + bar.get_height()/2,
-                                        f"{value:.1f}%", va="center", color="#405568", fontsize=9)
-                            plt.tight_layout()
-                            st.pyplot(fig, use_container_width=True)
-                            plt.close(fig)
-
-                        with st.expander("Lihat teks setelah preprocessing"):
-                            st.write(processed)
-                except Exception as exc:
-                    st.error("Prediksi gagal dijalankan. Periksa kesesuaian model, vectorizer, dan pipeline preprocessing.")
-                    st.code(f"{type(exc).__name__}: {exc}", language="text")
-
-
-# -------------------------------------------------------------------
-# ABOUT & USER GUIDE
-# -------------------------------------------------------------------
-else:
-    st.markdown('<div class="eyebrow">Dokumentasi singkat</div>', unsafe_allow_html=True)
-    st.markdown('<h1 class="hero-title">Tentang aplikasi</h1>', unsafe_allow_html=True)
+with tab_about:
     st.markdown(
-        '<p class="hero-copy">Aplikasi ini mengklasifikasikan komentar YouTube terkait '
-        'Program Makan Bergizi Gratis (MBG) menggunakan pendekatan machine learning.</p>',
+        """
+        <dl class="facts">
+          <dt>Data</dt>
+          <dd>5.935 komentar YouTube tentang Program Makan Bergizi Gratis, dikumpulkan dengan scraping.
+              <a href="https://s.id/5QP31">Lihat sumber data</a>.</dd>
+          <dt>Model</dt>
+          <dd>Random Forest dengan 100 pohon, di atas fitur TF-IDF berupa kata tunggal dan pasangan dua kata (104.957 fitur).</dd>
+          <dt>Akurasi</dt>
+          <dd>67,54% pada data uji. Tebakan acak di tiga kelas hanya benar sekitar sepertiganya, jadi model memang belajar pola.
+              Tetap saja, sekitar sepertiga tebakannya meleset.</dd>
+          <dt>Pembersihan teks</dt>
+          <dd>Huruf kecil, hapus tautan, mention, hashtag, angka, dan tanda baca, lalu buang stopword dan ubah ke kata dasar dengan Sastrawi.</dd>
+          <dt>“Belum jelas”</dt>
+          <dd>Muncul bila kelas teratas di bawah 45%, atau unggul kurang dari 10 poin dari kelas kedua. Pada kondisi itu model sendiri ragu, jadi jangan dibaca sebagai vonis.</dd>
+          <dt>Keterbatasan</dt>
+          <dd>Sarkasme, konteks percakapan, singkatan, dan bahasa gaul sering membuat model keliru. Model dilatih pada komentar YouTube, jadi belum tentu cocok untuk jenis teks lain.</dd>
+        </dl>
+        """,
         unsafe_allow_html=True,
     )
-    st.write("")
-    st.markdown("### Cara menggunakan")
-    st.markdown(
-        "1. Buka menu **Analisis**.\n"
-        "2. Tempel atau ketik satu komentar berbahasa Indonesia.\n"
-        "3. Klik **Analisis sentimen**.\n"
-        "4. Baca label prediksi dan distribusi probabilitasnya.\n"
-        "5. Buka bagian preprocessing bila ingin melihat teks setelah pembersihan."
-    )
-    st.info(
-        "Catatan metodologis: probabilitas model bukan jaminan bahwa prediksi benar. "
-        "Akurasi 67,54% adalah nilai evaluasi yang tercantum pada informasi proyek, "
-        "bukan akurasi untuk setiap komentar."
-    )
-    st.markdown("### Metode yang digunakan")
-    st.markdown(
-        "- **Representasi teks:** TF-IDF\n"
-        "- **Klasifikasi:** Random Forest\n"
-        "- **Preprocessing:** pembersihan teks, stopword removal, dan stemming Sastrawi\n"
-        "- **Sumber data:** komentar YouTube"
-    )
-    st.markdown("### Batasan")
-    st.markdown(
-        "Model mempelajari pola dari dataset proyek. Bahasa sarkasme, konteks percakapan, "
-        "singkatan, dan istilah baru dapat memengaruhi hasil klasifikasi."
-    )
-
-st.divider()
-st.caption("MBG Sentiment Analysis · Hasil prediksi bersifat indikatif dan bergantung pada kualitas dataset serta model.")

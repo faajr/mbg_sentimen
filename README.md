@@ -1,46 +1,31 @@
-## 📊 Dashboard MBG Analyst
-Aplikasi web untuk menganalisis data, memantau indikator, dan memberikan insight mendalam terkait Program Makan Bergizi Gratis (MBG), dibangun dengan framework Streamlit.
----
-## 📌 Tentang Project
-Project ini dibuat sebagai alat bantu analisis (analyst tool) untuk memantau performa dan dampak program Makan Bergizi Gratis (MBG). Terdapat juga visualisasi data yang intuitif untuk membantu pemangku kepentingan dalam memahami distribusi, kualitas, dan efektivitas program.
----
-## 🗂️ Struktur Project
+# Sentimen komentar tentang MBG
+
+Aplikasi Streamlit yang menaksir sentimen (negatif, netral, positif) dari satu komentar YouTube berbahasa Indonesia tentang Program Makan Bergizi Gratis.
+
+- Data: 5.935 komentar YouTube hasil scraping
+- Model: Random Forest (100 pohon) + TF-IDF unigram dan bigram
+- Akurasi data uji: 67,54%
+- Pembersihan teks: stopword removal dan stemming dengan Sastrawi
+
+## Struktur
+
 ```text
-mbg-analyst/
-├── app.py             # Entry point aplikasi Streamlit
-├── model.pkl          # model ML – Random Forest
-├── vectorizer.pkl     # TF-IDF atau frekuensi kata
-├── requirements.txt   # Daftar dependensi library
-└── README.md
+app.py                   Antarmuka Streamlit
+engine.py                Prediktor berbasis NumPy (tanpa scikit-learn)
+model_portable.npz       Bobot Random Forest + bobot IDF
+vocab.json               Kosakata TF-IDF
+requirements.txt         streamlit, numpy, Sastrawi
+.streamlit/config.toml   Tema
+MBG_Sentiment_Analysis.ipynb   Notebook training
 ```
----
-## ⚙️ Fitur Dashboard
-|Fitur	                  | Keterangan|
-| ----------------------- | -------------------------------------------------- |
-|Executive Summary	      | Ringkasan KPI utama program MBG|
-|Data Explorer	          | Eksplorasi dataset mentah melalui video youtube|
-|Trend Analysis	          | Visualisasi tren distribusi mbg|
-|Quality Control	      | Pemantauan standar kualitas makanan|
----
-## 📊 Metode yang Digunakan
-    1. Exploratory Data Analysis (EDA): Mengolah dataset mentah untuk menemukan pola distribusi data.
-    2. Data Visualization: Menyajikan data yang kompleks menjadi grafik yang mudah dipahami.
----
-## 🌐 Deploy
-Aplikasi dideploy menggunakan Streamlit Community Cloud, yang memungkinkan akses online langsung melalui browser tanpa memerlukan konfigurasi server tambahan.
-🛠️ Tech Stack
-    • Python
-    • Streamlit (UI Framework)
-    • Pandas & NumPy (Data Processing)
-    • Plotly / Matplotlib (Visualization)
-    • Streamlit Cloud (Deployment)
----
-## 📈 Manfaat Bisnis
-    • Mempercepat pelaporan kinerja program secara paperless.
-    • Meningkatkan transparansi data bagi pihak terkait.
-    • Mendukung evaluasi berbasis data (data-driven evaluation).
----
-## ⚠️ Catatan
-    • Akurasi analisis sangat bergantung pada kualitas data yang di input.
-    • Project ini bersifat sebagai alat bantu visualisasi dan analisis data untuk mendukung pengambilan keputusan.
----
+
+## Kenapa tidak memakai pickle
+
+`model.pkl` dan `vectorizer.pkl` dibuat dengan scikit-learn 1.6.1. File pickle hanya bisa dibaca versi yang cocok, sehingga aplikasi gagal di server yang memasang versi lain (`TypeError` di `sklearn.tree._tree.Tree.__cinit__`). Model kini diekspor ke format array biasa, dan hasil prediksinya sudah dicocokkan dengan model asli (selisih maksimum sekitar 1e-7).
+
+## Menjalankan
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
